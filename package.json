@@ -1,0 +1,10 @@
+{
+  "name": "learning-three-js-blogpost",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Static Three.js recreation of the NYT 3-D yield curve chart",
+  "scripts": {
+    "dev": "node serve.js",
+    "start": "node serve.js"
+  }
+}
