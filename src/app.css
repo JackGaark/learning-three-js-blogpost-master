@@ -1,0 +1,35 @@
+:root {
+  --paper: #ffffff;
+  --ink: #121212;
+  --ink-2: #5a5a5a;
+  --ink-3: #8a8a8a;
+  --hair: #dcdcdc;
+  --hair-strong: #121212;
+  --link: #326891;
+  --steel: #2c506c;
+  --steel-light: #5892b4;
+  --serif: Georgia, 'Times New Roman', serif;
+  --sans: 'Libre Franklin', 'Helvetica Neue', Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+a { color: var(--ink); text-decoration: none; }
+
+/* Shared entrance animations (referenced by several components; kept global so
+   Svelte's per-component keyframe scoping doesn't rename them out from under
+   the markup that uses them). */
+@keyframes fade-down { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@keyframes fade-up { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
