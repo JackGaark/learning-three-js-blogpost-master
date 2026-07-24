@@ -731,6 +731,12 @@ Implement the `top()` and `side()` views without the removed `rotateUp`, tuning 
 **Interfaces:**
 - Produces: `setView('top')` and `setView('side')` reproduce the baseline framings.
 
+**Exact camera values captured from the live original app (Task 5 investigation):**
+- Top: `position (0, 165000, 69000)`, target origin, `far 1e6`.
+- Side: `position (0, 0, 174000)`, target origin, `far 1e6`.
+- Both use a dynamic fov: `fov = 2 * Math.atan(window.innerHeight / 70000) * 180 / Math.PI` (recompute on resize).
+- Perspective hero (already set in Task 5): `position (1002.6393, -243.2669, 2817.0083)`, fov 30, far 30000 — a chosen aerial starting pose, not a pixel-match to baseline.
+
 - [ ] **Step 1: Replace the `views` object**
 
 Old values from `js/main.js:417-452`: side/top used `startPosition.z` (3000). Reproduce framing with explicit positions + `controls.target` (no `rotateUp`):

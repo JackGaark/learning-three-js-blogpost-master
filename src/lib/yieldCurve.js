@@ -2,6 +2,8 @@ import {
   Scene, PerspectiveCamera, WebGLRenderer, DirectionalLight,
   BufferGeometry, Float32BufferAttribute,
   MeshBasicMaterial, Mesh, DoubleSide, Vector3,
+  LineSegments, LineBasicMaterial, Line, Object3D,
+  Sprite, SpriteMaterial, CanvasTexture, SRGBColorSpace,
 } from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { buildSurfaceAttributes } from './surface.js';
@@ -19,6 +21,53 @@ export const LABELS = {
 // grid vertex counts equivalent to legacy PlaneGeometry(w, d, 10, 2405)
 const COLS = 11;
 const ROWS = 2406;
+
+// One of the three bounding-box grids (a plane of crossing lines).
+function createAGrid({ height, width, linesHeight, linesWidth, color }) {
+  const pts = [];
+  const stepw = (2 * width) / linesWidth;
+  const steph = (2 * height) / linesHeight;
+  for (let i = -width; i <= width; i += stepw) { pts.push(-height, i, 0, height, i, 0); }
+  for (let i = -height; i <= height; i += steph) { pts.push(i, -width, 0, i, width, 0); }
+  const g = new BufferGeometry();
+  g.setAttribute('position', new Float32BufferAttribute(pts, 3));
+  const m = new LineBasicMaterial({ color, transparent: true, opacity: 0.2 });
+  const obj = new Object3D();
+  obj.add(new LineSegments(g, m));
+  return { obj, g, m };
+}
+
+// Canvas-texture text sprite (adapted from Lee Stemkoski's original).
+function makeTextSprite(message) {
+  const fontsize = 70;
+  const canvas = document.createElement('canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.font = `${fontsize}px Helvetica`;
+  ctx.fillStyle = 'rgba(0,0,0,1.0)';
+  ctx.fillText(message, 0, fontsize);
+  const texture = new CanvasTexture(canvas);
+  texture.colorSpace = SRGBColorSpace;
+  texture.needsUpdate = true;
+  const material = new SpriteMaterial({ map: texture });
+  const sprite = new Sprite(material);
+  sprite.scale.set(100, 50, 1);
+  return { sprite, texture, material };
+}
+
+// A row of evenly spaced label sprites along one axis direction.
+function labelAxis(width, items, direction, sink) {
+  const separator = (2 * width) / items.length;
+  const p = { x: 0, y: 0, z: 0 };
+  const dobj = new Object3D();
+  for (let i = 0; i < items.length; i++) {
+    const { sprite, texture, material } = makeTextSprite(items[i]);
+    sprite.position.set(p.x, p.y, p.z);
+    dobj.add(sprite);
+    sink.push(texture, material);
+    if (direction === 'y') p[direction] += separator; else p[direction] -= separator;
+  }
+  return dobj;
+}
 
 export function createYieldCurve(container, data) {
   let w = window.innerWidth;
@@ -44,8 +93,36 @@ export function createYieldCurve(container, data) {
   light.position.set(0, 0, 1);
   scene.add(light);
 
+  // --- bounding grids + axis labels (verbatim geometry from legacy gridInit) ---
+  {
+    const depth = GRAPH.w / 2, width = GRAPH.d / 2, height = GRAPH.h / 2;
+    const a = LABELS.y.length, b = LABELS.x.length, c = LABELS.z.length;
+    const grid = new Object3D();
+
+    const xy = createAGrid({ height: width, width: height, linesHeight: b, linesWidth: a, color: 0xcccccc });
+    xy.obj.position.z = -depth; grid.add(xy.obj);
+
+    const yz = createAGrid({ height: width, width: depth, linesHeight: b, linesWidth: c, color: 0xcccccc });
+    yz.obj.rotation.x = Math.PI / 2; yz.obj.position.y = -height; grid.add(yz.obj);
+
+    const xz = createAGrid({ height: depth, width: height, linesHeight: c, linesWidth: a, color: 0xcccccc });
+    xz.obj.position.x = width; xz.obj.rotation.y = Math.PI / 2; grid.add(xz.obj);
+
+    scene.add(grid);
+    disposables.push(xy.g, xy.m, yz.g, yz.m, xz.g, xz.m);
+
+    const labelsW = labelAxis(width, LABELS.x, 'x', disposables);
+    labelsW.position.set(width + 40, -height - 40, depth); scene.add(labelsW);
+
+    const labelsH = labelAxis(height, LABELS.y, 'y', disposables);
+    labelsH.position.set(width, -height + (2 * height / a) - 20, depth); scene.add(labelsH);
+
+    const labelsD = labelAxis(depth, LABELS.z, 'z', disposables);
+    labelsD.position.set(width, -height - 40, depth - 40); scene.add(labelsD);
+  }
+
   // --- terrain surface ---
-  const { positions, colors } = buildSurfaceAttributes(
+  const { positions, colors, columnLines } = buildSurfaceAttributes(
     data, { w: GRAPH.w, d: GRAPH.d, cols: COLS, rows: ROWS }, PALETTE,
   );
   const geo = new BufferGeometry();
@@ -73,6 +150,21 @@ export function createYieldCurve(container, data) {
   scene.add(floor);
   disposables.push(geo, mat);
 
+  // --- per-column terrain lines (white, with the leading edge in black) ---
+  const lineMat = new LineBasicMaterial({ color: 0xffffff });
+  const blackMat = new LineBasicMaterial({ color: 0x000000 });
+  disposables.push(lineMat, blackMat);
+  for (const col of columnLines) {
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(col.points, 3));
+    const line = new Line(g, col.black ? blackMat : lineMat);
+    line.rotation.x = -Math.PI / 2;
+    line.rotation.z = Math.PI / 2;
+    line.position.y = -GRAPH.h / 2;
+    scene.add(line);
+    disposables.push(g);
+  }
+
   function render() {
     camera.lookAt(scene.position);
     renderer.render(scene, camera);
@@ -87,12 +179,15 @@ export function createYieldCurve(container, data) {
     render();
   }
 
+  // Camera presets captured verbatim from the original app's live camera
+  // (see baseline screenshots). The "perspective" hero is the app's aerial
+  // resting view, not the flat reset the old "default" button produced.
   const views = {
     perspective() {
       controls.reset();
       camera.fov = 30;
       camera.far = 30000;
-      camera.position.copy(startPosition);
+      camera.position.set(1002.6393, -243.2669, 2817.0083);
       controls.target.set(0, 0, 0);
       camera.updateProjectionMatrix();
       controls.update();
