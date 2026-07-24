@@ -179,9 +179,14 @@ export function createYieldCurve(container, data) {
     render();
   }
 
-  // Camera presets captured verbatim from the original app's live camera
-  // (see baseline screenshots). The "perspective" hero is the app's aerial
-  // resting view, not the flat reset the old "default" button produced.
+  // Camera presets captured verbatim from the original app's live camera.
+  // The "perspective" hero is the app's aerial resting view; top/side are the
+  // original's far-away, tiny-fov framings (the old rotateUp() call is gone,
+  // reproduced here with explicit position + target). Top/Side fov is computed
+  // dynamically from viewport height, matching the original formula.
+  function farFov() {
+    return 2 * Math.atan(h / 70000) * 180 / Math.PI;
+  }
   const views = {
     perspective() {
       controls.reset();
@@ -193,9 +198,26 @@ export function createYieldCurve(container, data) {
       controls.update();
       render();
     },
-    // top() and side() are implemented in Task 6
-    top() { views.perspective(); },
-    side() { views.perspective(); },
+    top() {
+      controls.reset();
+      camera.fov = farFov();
+      camera.far = 1000000;
+      camera.position.set(0, 165000, 69000);
+      controls.target.set(0, 0, 0);
+      camera.updateProjectionMatrix();
+      controls.update();
+      render();
+    },
+    side() {
+      controls.reset();
+      camera.fov = farFov();
+      camera.far = 1000000;
+      camera.position.set(0, 0, 174000);
+      controls.target.set(0, 0, 0);
+      camera.updateProjectionMatrix();
+      controls.update();
+      render();
+    },
   };
   function setView(name) {
     (views[name] || views.perspective)();
